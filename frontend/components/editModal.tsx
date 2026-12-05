@@ -160,7 +160,7 @@ const EditModal: React.FC<EditModalProps> = ({
         <div className="p-6 overflow-y-auto max-h-[60vh]">
           <div className="flex justify-between items-center mb-4">
             <p className="text-gray-600">
-              Add the SDG&apos;s that are highly relevant to your project
+              Add or adjust the SDGs for your project, at any relevance level
             </p>
             <button
               onClick={() => setShowAddForm(!showAddForm)}

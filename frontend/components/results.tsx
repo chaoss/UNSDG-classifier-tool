@@ -76,8 +76,11 @@ const Results = ({ results, setResults, setError }: ResultsProps) => {
   };
 
   const handleChanges = () => {
-    if (results?.predictions) {
-      const normalized: Record<string, SDGValue> = {};
+    // Seed the editor from every prediction, whatever its score, and also
+    // when there are none: editing must stay available at low or no
+    // relevance so an SDG can be added from scratch.
+    const normalized: Record<string, SDGValue> = {};
+    if (results?.predictions && typeof results.predictions === "object") {
       Object.entries(
         results.predictions as Record<string, number | SDGValue>,
       ).forEach(([k, v]) => {
@@ -87,10 +90,19 @@ const Results = ({ results, setResults, setError }: ResultsProps) => {
           normalized[k] = v as SDGValue;
         }
       });
-      setEditableResults(normalized);
-      setIsModalOpen(true);
     }
+    setEditableResults(normalized);
+    setIsModalOpen(true);
   };
+
+  const editButton = (
+    <button
+      onClick={handleChanges}
+      className="cursor-pointer px-4 py-2 bg-[#5b92e5] text-white rounded-md hover:bg-[#4d82d6] transition-colors duration-200"
+    >
+      Maybe, we need some edits
+    </button>
+  );
 
   const buildDownloadContent = (
     predictions: Record<string, number | SDGValue>,
@@ -270,10 +282,15 @@ const Results = ({ results, setResults, setError }: ResultsProps) => {
             <h3 className="text-2xl font-semibold text-gray-800">UN SDG Goals Analysis</h3>
             {results ? (
               noSdgs ? (
-                <NoSdgPage
-                  recommendation={recommendation ?? undefined}
-                  readmeAssessment={results.readme_assessment}
-                />
+                <>
+                  <NoSdgPage
+                    recommendation={recommendation ?? undefined}
+                    readmeAssessment={results.readme_assessment}
+                  />
+                  <div className="flex flex-wrap items-center justify-end gap-3 mt-6">
+                    {editButton}
+                  </div>
+                </>
               ) : (
                 <>
                   <div className="flex items-start gap-6">
@@ -327,12 +344,7 @@ const Results = ({ results, setResults, setError }: ResultsProps) => {
                     >
                       <span className="flex items-center">Download SDG Analysis Bundle</span>
                     </button>
-                    <button
-                      onClick={handleChanges}
-                      className="cursor-pointer px-4 py-2 bg-[#5b92e5] text-white rounded-md hover:bg-[#4d82d6] transition-colors duration-200"
-                    >
-                      Maybe, we need some edits
-                    </button>
+                    {editButton}
                   </div>
                 </>
               )
@@ -344,7 +356,7 @@ const Results = ({ results, setResults, setError }: ResultsProps) => {
       </main>
 
       {/* Edit SDG Predictions Modal */}
-      {isModalOpen && results && !noSdgs && (
+      {isModalOpen && results && (
         <EditModal
           editableResults={editableResults || {}}
           setEditableResults={setEditableResults}

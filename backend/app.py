@@ -204,7 +204,14 @@ def classify_st_url():
             project_description=projectDescription,
         )
 
-        # Assess both available text sources before triggering model inference.
+        # Assess both available text sources. Relevance assessment is
+        # diagnostic on both classification routes: it explains an empty
+        # result and never decides whether the classifier runs, so every
+        # relevance level goes through the same verification path (the
+        # classifier and its own cutoff). The only skip is when there is
+        # no usable classifier text: an empty summary, or the summariser
+        # sentinel NO_SDG_SIGNAL, which is a typed "no signal" result
+        # rather than project content to classify.
         rec = assess_relevance(
             projectDescription or "",
             repo_text.get("text")
@@ -215,9 +222,10 @@ def classify_st_url():
             repo_text.get("readme_excerpt", "") or "",
             "",
         )
+        classifier_text = (repo_text.get("text") or "").strip()
         predictions = (
             classify_fetched_repo(repo_text)["predictions"]
-            if rec["relevant"]
+            if classifier_text and classifier_text != "NO_SDG_SIGNAL"
             else []
         )
 
@@ -265,10 +273,10 @@ def classify_st_url():
             "message": "Sentence Transformer URL model classification failed.",
         }), 500
 
-    if rec["relevant"]:
+    if classifier_text and classifier_text != "NO_SDG_SIGNAL":
         print("ST URL model completed successfully")
     else:
-        print("Skipping ST URL classification: recommendation assessment found no SDG relevance")
+        print("Skipping ST URL classification: no usable classifier text")
 
     preds = [
         {"sdg": name, "prediction": score}
