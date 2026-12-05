@@ -196,7 +196,65 @@ def test_st_route_preserves_p5_predictions_accepted_by_classifier(monkeypatch):
     assert events == ["fetch", "assess", "assess", "classify"]
 
 
-def test_st_route_skips_classification_when_recommendation_is_not_relevant(monkeypatch):
+def test_st_route_classifies_even_when_recommendation_is_not_relevant(monkeypatch):
+    sdg_4 = sdg_constants.SDG_NAMES[3]
+    classify = MagicMock(
+        return_value={"predictions": [(sdg_4, 0.351)]}
+    )
+    monkeypatch.setattr(
+        flask_app,
+        "fetch_repo_text",
+        lambda *_args, **_kwargs: {
+            "text": "A general-purpose data structure server used by many applications worldwide.",
+            "readme_excerpt": "A general-purpose data structure server.",
+            "meta": {"description": "A general-purpose data structure server."},
+            "owner": "redis",
+            "repo": "redis",
+        },
+    )
+    assessments = iter([
+        {
+            "relevant": False,
+            "reason": "no_sdg_signals",
+            "text_quality": 0.2,
+            "suggestions": ["Describe the real-world impact."],
+        },
+        {
+            "relevant": False,
+            "reason": "no_sdg_signals",
+            "text_quality": 0.2,
+            "suggestions": [],
+        },
+    ])
+    monkeypatch.setattr(
+        flask_app,
+        "assess_relevance",
+        lambda *_args: next(assessments),
+    )
+    monkeypatch.setattr(flask_app, "classify_fetched_repo", classify)
+
+    response = flask_app.app.test_client().post(
+        "/api/classify_st_url",
+        json={
+            "projectName": "redis",
+            "projectUrl": "https://github.com/redis/redis",
+            "projectDescription": "A general-purpose data structure server.",
+        },
+    )
+
+    # Verification is standardized across relevance levels: the relevance
+    # assessment is diagnostic, as on the Aurora route, and never decides
+    # whether the classifier runs. Classifier output at its own cutoff is
+    # preserved, and the recommendation is attached only when nothing
+    # survives that cutoff.
+    assert response.status_code == 200
+    payload = response.get_json()
+    classify.assert_called_once()
+    assert payload["predictions"] == [{"sdg": sdg_4, "prediction": 0.351}]
+    assert payload["recommendation"] is None
+
+
+def test_st_route_does_not_classify_sentinel_summary(monkeypatch):
     monkeypatch.setattr(
         flask_app,
         "fetch_repo_text",
@@ -239,6 +297,9 @@ def test_st_route_skips_classification_when_recommendation_is_not_relevant(monke
         },
     )
 
+    # The sentinel is the summariser's typed "no usable classifier text"
+    # result, not project content: there is nothing meaningful to classify,
+    # so predictions stay empty and the diagnostic recommendation explains why.
     assert response.status_code == 200
     payload = response.get_json()
     assert payload["predictions"] == []
